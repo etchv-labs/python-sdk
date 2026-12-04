@@ -20,7 +20,7 @@ from urllib.parse import urlsplit, urlencode
 
 import httpx
 
-__version__ = "1.7.0"
+__version__ = "2.0.0"
 USER_AGENT = f"etchv-python/{__version__}"
 
 Accelerator = Literal["cpu", "gpu"]
@@ -199,7 +199,7 @@ def verify_webhook(payload: bytes, headers: Mapping[str, str], signing_secret: s
 
 @dataclass(frozen=True)
 class EmbedResult:
-    """A verified watermarked file. ``image`` holds native image, document or video bytes;
+    """A verified watermarked file. ``image`` holds native image or document bytes;
     ``watermark_id`` is its unique forensic watermark ID (64 hexadecimal characters)."""
     image: bytes
     watermark_id: str
@@ -363,7 +363,7 @@ LARGE_FILE_THRESHOLD = 40 * MB
 EMBED_MAX_BYTES = 50 * MB
 DETECT_MAX_BYTES = 192 * MB
 SYNC_DETECT_MAX_BYTES = 95 * MB
-_UPLOAD_KINDS = {"images": "image", "documents": "document", "videos": "video"}
+_UPLOAD_KINDS = {"images": "image", "documents": "document"}
 _REPLAYABLE = ("watermarks/images/detect", "watermarks/documents/detect")
 """Detections answered in the request: the API replays them for the same ``Idempotency-Key``."""
 
@@ -420,7 +420,7 @@ class Etchv:
         headers = {}
         if idempotency_key is not None:
             headers["Idempotency-Key"] = idempotency_key
-        durable = path.split("?")[0].endswith("/async") or path.split("?")[0] in ("watermarks/images", "watermarks/documents", "watermarks/videos", "watermarks/videos/detect")
+        durable = path.split("?")[0].endswith("/async") or path.split("?")[0] in ("watermarks/images", "watermarks/documents")
         resend = route in _REPLAYABLE
         if (durable or resend) and not idempotency_key:
             headers["Idempotency-Key"] = uuid4().hex
@@ -462,7 +462,7 @@ class Etchv:
         # and while the API answers 409 with a ``busy`` code (the first copy is still running),
         # but no error status is retried.
         async_submission = path.split("?")[0].endswith("/async")
-        detection_job = path.split("?")[0] == "watermarks/videos/detect" or "detection-jobs/" in path
+        detection_job = "detection-jobs/" in path
         deadline = deadline or time.monotonic() + self._timeout
         match = re.search(r"watermarks/(?:detection-)?jobs/(req_[a-f0-9]{64})", path)
         request_id = match.group(1) if match else None
@@ -534,12 +534,12 @@ class Etchv:
     def upload_file(self, kind: str, file: bytes, *, filename: str = "file") -> dict[str, Any]:
         """Upload a file once to a signed URL and return its session (``upload_id``, ``status``).
 
-        ``kind`` is ``"image"``, ``"document"``, ``"video"`` or ``"detect"``. Pass the
+        ``kind`` is ``"image"``, ``"document"`` or ``"detect"``. Pass the
         ``upload_id`` to an embed or detect request instead of the file. The embed and
         detect methods do this automatically above ``large_file_threshold``.
         """
-        if kind not in ("image", "document", "video", "detect"):
-            raise ValueError('kind must be "image", "document", "video" or "detect"')
+        if kind not in ("image", "document", "detect"):
+            raise ValueError('kind must be "image", "document" or "detect"')
         if not isinstance(file, bytes) or not file:
             raise ValueError("file must contain at least 1 byte")
         session = self._json("uploads", "POST", json={"kind": kind, "filename": filename, "size": len(file)})
@@ -584,8 +584,8 @@ class Etchv:
 
     @staticmethod
     def _async_path(media: str, detect: bool, webhook_id: str | None) -> str:
-        if media not in ("images", "documents", "videos"):
-            raise ValueError("media must be images, documents or videos")
+        if media not in ("images", "documents"):
+            raise ValueError("media must be images or documents")
         if webhook_id is not None:
             _check_id(webhook_id, r"wh_[a-f0-9]{32}", "webhook ID")
         return f"watermarks/{media}{'/detect' if detect else ''}/async" + (f"?webhook_id={webhook_id}" if webhook_id else "")
@@ -612,7 +612,7 @@ class Etchv:
                      accelerator: Accelerator | None = None, active_content: ActiveContent | None = None) -> dict[str, Any]:
         """Submit a background embedding job and return its 202 JSON receipt without polling.
 
-        ``media`` is ``"images"``, ``"documents"`` or ``"videos"``. Transient
+        ``media`` is ``"images"`` or ``"documents"``. Transient
         failures are retried with the same idempotency key (generated when omitted).
         ``accelerator="gpu"`` requests GPU processing (see ``embed_image``);
         ``active_content`` applies to PDFs (see ``embed_document``).
@@ -1204,12 +1204,6 @@ class Etchv:
         return self._embed_media("documents", document, data, filename, idempotency_key, storage_destination_id, storage_key, accelerator,
                                  active_content)
 
-    def embed_video(self, video: bytes, data: dict[str, Any], *, filename: str = "video.mp4",
-                    idempotency_key: str | None = None, storage_destination_id: str | None = None, storage_key: str | None = None,
-                    accelerator: Accelerator | None = None) -> EmbedResult:
-        """Watermark an MP4, MOV, WebM, Matroska, MPEG or AVI video and wait for the verified video (see ``embed_image``)."""
-        return self._embed_media("videos", video, data, filename, idempotency_key, storage_destination_id, storage_key, accelerator)
-
     def _embed_media(self, media: str, image: bytes, data: dict[str, Any], filename: str,
                      idempotency_key: str | None, destination: str | None, storage_key: str | None,
                      accelerator: Accelerator | None, active_content: ActiveContent | None = None) -> EmbedResult:
@@ -1266,16 +1260,11 @@ class Etchv:
         """
         return self._detect_media("documents", document, filename, idempotency_key, accelerator, keep_result)
 
-    def detect_video(self, video: bytes, *, filename: str = "video.mp4",
-                     idempotency_key: str | None = None, accelerator: Accelerator | None = None) -> DetectionResult:
-        """Detect watermarks frame by frame in a video, polling the durable job."""
-        return self._detect_media("videos", video, filename, idempotency_key, accelerator)
-
     def _detect_media(self, media: str, image: bytes, filename: str, idempotency_key: str | None,
                       accelerator: Accelerator | None, keep_result: bool | None = None) -> DetectionResult:
         if keep_result is not None and type(keep_result) is not bool:
             raise ValueError("keep_result must be a boolean")
-        if media != "videos" and isinstance(image, bytes) and len(image) > SYNC_DETECT_MAX_BYTES:
+        if isinstance(image, bytes) and len(image) > SYNC_DETECT_MAX_BYTES:
             # Synchronous image and PDF detection stops at 95 MB; larger delivered files run as a job.
             receipt = self.submit_detection(media, image, filename=filename, idempotency_key=idempotency_key, accelerator=accelerator)
             return self.get_detection_result(receipt["request_id"])
@@ -1551,13 +1540,8 @@ _OFFICE_TYPES = {
 
 
 def _image_extension(data: bytes, mime: str) -> str | None:
-    if mime in ("video/mp4", "video/quicktime") and data[4:8] == b"ftyp": return "mp4" if mime == "video/mp4" else "mov"
     if mime == "application/pdf" and data.startswith(b"%PDF-"): return "pdf"
     if data.startswith(b"PK\x03\x04") and mime in _OFFICE_TYPES: return _OFFICE_TYPES[mime]
-    if mime in ("video/webm", "video/x-matroska") and data.startswith(b"\x1a\x45\xdf\xa3"): return "webm" if mime == "video/webm" else "mkv"
-    if mime == "video/mpeg" and data.startswith(b"\x00\x00\x01\xba"): return "mpg"
-    if mime == "video/mp2t" and len(data) > 376 and data[0] == data[188] == data[376] == 0x47: return "ts"
-    if mime == "video/x-msvideo" and data[:4] == b"RIFF" and data[8:12] == b"AVI ": return "avi"
     signatures = {
         "image/png": ((b"\x89PNG\r\n\x1a\n",), "png"),
         "image/jpeg": ((b"\xff\xd8\xff",), "jpg"),

@@ -35,7 +35,7 @@ class ActiveContentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'active_content must be "keep" or "remove_auto_run"'):
                 sdk.embed_document(PDF, {'a': 1}, active_content='strip')  # type: ignore[arg-type]
             with self.assertRaisesRegex(ValueError, 'PDF documents only'):
-                sdk.submit_embed('videos', b'v', {'a': 1}, active_content='keep')
+                sdk.submit_embed('images', b'v', {'a': 1}, active_content='keep')
             with self.assertRaisesRegex(ValueError, 'active_content must be'):
                 sdk.submit_batch([{'filename': 'a.pdf', 'file': PDF, 'data': {'a': 1}}], active_content='none')  # type: ignore[arg-type]
 

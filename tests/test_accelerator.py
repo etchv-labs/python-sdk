@@ -35,7 +35,7 @@ class AcceleratorTests(unittest.TestCase):
             return httpx.Response(202, json={'request_id': JOB, 'status': 'queued', 'accelerator_requested': 'gpu'})
         webhook = 'wh_' + 'a' * 32
         with Etchv('test-key', transport=httpx.MockTransport(handle)) as sdk:
-            receipt = sdk.submit_embed('videos', b'v', {'a': 1}, webhook_id=webhook, accelerator='gpu')
+            receipt = sdk.submit_embed('documents', b'v', {'a': 1}, webhook_id=webhook, accelerator='gpu')
             self.assertEqual(receipt['accelerator_requested'], 'gpu')
             sdk.submit_detection('images', b'i', accelerator='gpu')
             with self.assertRaises(ValueError):
@@ -45,18 +45,17 @@ class AcceleratorTests(unittest.TestCase):
         self.assertEqual(seen[1].params['accelerator'], 'gpu')
         self.assertEqual(len(seen), 2)
 
-    def test_video_detection_with_accelerator_polls_detection_job(self):
+    def test_detection_result_polls_detection_job_and_reports_accelerator(self):
         calls = []
         def handle(request):
             calls.append(request.url.path)
             if len(calls) == 1:
-                self.assertEqual(request.url.params['accelerator'], 'gpu')
                 return httpx.Response(202, json={'request_id': JOB}, headers={'retry-after': '0.01'})
             return httpx.Response(200, json={'watermarked': False, 'confidence': .5, 'watermark_id': None,
                                              'accelerator_requested': 'gpu', 'accelerator': 'cpu'})
         with Etchv('test-key', transport=httpx.MockTransport(handle)) as sdk:
-            self.assertEqual(sdk.detect_video(b'video', accelerator='gpu').accelerator, 'cpu')
-        self.assertEqual(calls, ['/watermarks/videos/detect', f'/watermarks/detection-jobs/{JOB}/result'])
+            self.assertEqual(sdk.get_detection_result(JOB).accelerator, 'cpu')
+        self.assertEqual(calls, [f'/watermarks/detection-jobs/{JOB}/result'] * 2)
 
     def test_unknown_accelerator_is_ignored(self):
         def handle(request):

@@ -1,7 +1,7 @@
 # Etchv Python SDK
 
 Official server-side Python client for [Etchv](https://etchv.com): embed and
-detect invisible forensic watermarks in images, PDFs and videos.
+detect invisible forensic watermarks in images, PDFs and documents.
 
 ## Install
 
@@ -31,14 +31,12 @@ with Etchv(os.environ["ETCHV_API_KEY"]) as client:
     print(detection.watermarked, detection.watermark_id, detection.confidence)
 ```
 
-Use `embed_document` / `detect_document` for PDF, DOCX and PPTX and
-`embed_video` / `detect_video` for MP4, MOV, WebM, Matroska, MPEG and AVI
-([supported codecs](https://etchv.com/docs/api/videos#supported-files)). Image
-and PDF uploads are limited to 50 MB; DOCX, PPTX and video uploads to 20 MB. A
+Use `embed_document` / `detect_document` for PDF, DOCX and PPTX. Image
+and PDF uploads are limited to 50 MB; DOCX and PPTX uploads to 20 MB. A
 PDF has 1 to 2,000 pages, and its watermarked copy must fit in 95 MB with 48 KB
 per page, so a 2,000-page PDF can be up to about 1 MB. Detection takes the files
-Etchv delivered: up to 192 MB for images, 95 MB for PDFs and 100 MB for DOCX,
-PPTX and video. Detection recovers a SHA-256 digest of your data, not the data
+Etchv delivered: up to 192 MB for images, 95 MB for PDFs and 100 MB for DOCX
+and PPTX. Detection recovers a SHA-256 digest of your data, not the data
 itself.
 
 ## Large files
@@ -82,7 +80,7 @@ credits instead. `result.accelerator` reports the hardware actually used
 `accelerator`.
 
 ```python
-result = client.embed_video(video_bytes, {"recipient": "customer-123"}, accelerator="gpu")
+result = client.embed_document(pdf_bytes, {"recipient": "customer-123"}, accelerator="gpu")
 print(result.accelerator)  # "gpu", or "cpu" after a fallback
 ```
 
@@ -101,7 +99,7 @@ result (kept 24 hours) without another charge.
 
 ## Many files at once
 
-A batch watermarks up to 100 images, PDF, DOCX and PPTX documents, and videos
+A batch watermarks up to 100 images and PDF, DOCX and PPTX documents
 with one call.
 `submit_batch` creates the batch, uploads every file to its own signed URL
 (four at a time, never with your API key) and starts it. Each item has its own
@@ -212,11 +210,11 @@ API failures raise `EtchvError` or a subclass such as `AuthenticationError`,
 errors also set `code` (for example `rate_limited` or `concurrency_limited`),
 `message` (also shown in the error text) and `limit`, and `retry_after` holds
 the `Retry-After` seconds (`None` when not sent).
-Embedding, video detection and job calls retry HTTP 429, 502, 503 and 504
+Embedding and job calls retry HTTP 429, 502, 503 and 504
 within `timeout`, waiting for `Retry-After` (up to 5 seconds per wait) on 429.
 
 These calls also retry a dropped connection within `timeout`: embedding,
-`detect_video`, `submit_embed`, `submit_detection`, `get_embed_result`,
+`submit_embed`, `submit_detection`, `get_embed_result`,
 `get_detection_result`, `submit_batch`, `submit_batch_zip`, `get_batch`,
 `wait_for_batch`, `cancel_batch`, `list_batches`, `create_link`, `detect_image`,
 `detect_document`, `download_asset`, `download_storage_delivery`,

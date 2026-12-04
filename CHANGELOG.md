@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0
+
+Etchv no longer supports video.
+
+- Removed `embed_video` and `detect_video`.
+- `submit_embed` and `submit_detection` accept `images` and `documents`, and
+  `upload_file` accepts `image`, `document` and `detect`.
+
 ## 1.7.0
 
 - `detect_image` and `detect_document` retry a dropped connection with the
