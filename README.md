@@ -226,7 +226,7 @@ These calls also retry a dropped connection within `timeout`: embedding,
 charging again. A retry the API reports as still running (409
 `request_in_progress`, or `upload_in_use` for a file sent through an upload)
 waits and is sent again. The API keeps the result 24 hours for this; pass
-`keep_result=False` to keep nothing, and a retry then runs detection again at
+`keep_result=False` to keep nothing (except for a PDF over 32 pages: it is detected as a job, whose result is kept 24 hours like any job result), and a retry then runs detection again at
 no charge, after the SDK uploads the file again if it went through an upload.
 The detection requests, resends included, stay within one `timeout` counted
 from the first send; uploading the file again is bounded like any upload.
